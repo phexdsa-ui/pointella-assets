@@ -1,0 +1,60 @@
+# Publishes the big files of phexdsa-ui/pointella, each once (README.md). They are read from that repo when this runs, so
+# none are kept here. It looks every hour and publishes only when the list has changed; by hand it always publishes.
+# GitHub stops the hourly runs after 60 days without a commit here: Pointella's site then keeps new files itself until it is started again.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '41 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'site' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.build.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test test.mjs
+      # Pointella uses SHA-256 object ids, which actions/checkout can't fetch yet
+      - name: Pointella's main and live
+        run: |
+          git init -q --object-format=sha256 "$RUNNER_TEMP/pointella" && cd "$RUNNER_TEMP/pointella"
+          git remote add origin https://github.com/phexdsa-ui/pointella
+          for n in 1 2 3; do timeout 300 git fetch -q --depth=1 origin main:refs/heads/main live:refs/heads/live && break; [ "$n" = 3 ] && exit 1; echo "fetch $n failed or hung"; done
+      - id: build
+        run: |
+          node build.mjs "$RUNNER_TEMP/pointella" site main live
+          curl -sf "https://phexdsa-ui.github.io/pointella-assets/list.json?$GITHUB_RUN_ID" -o was.json || true
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && cmp -s was.json site/list.json; then echo changed=no; else echo changed=yes; fi | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.build.outputs.changed == 'yes' && github.event_name != 'pull_request'
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.changed == 'yes' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # the deploy looks for the upload at once, and GitHub may not list it yet
+      - run: sleep 20
+      - id: deployment
+        uses: actions/deploy-pages@v4
