@@ -11,6 +11,7 @@ Pointella's own site, twice, that was full (2026-12-28).
   fit; pages load them from Pointella's repo.
 - The Android apps do not use this site. They get their files from Pointella's release `res`.
 - Test: `node --test test.mjs`.
+- Only "Phex" may appear as a name here. In every new clone run `node tools/names.mjs setup` once: it checks each commit, and GitHub checks every pull request ([how](https://github.com/phexdsa-ui/pointella/blob/main/docs/names.md)).
 
 How the pages use it: Pointella's `docs/resources.md`. The models, music and names are not free to use: see Pointella's
 [NOTICE.md](https://github.com/phexdsa-ui/pointella/blob/main/NOTICE.md). The code here is MIT, as there.
